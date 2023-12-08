@@ -192,6 +192,9 @@
     "brew": [
     ],
     "docker": {
+        "images": [
+            "quay.io/keycloak/keycloak:26.3"
+        ],
         "components": [
             {
                 "package": "containerd.io",
