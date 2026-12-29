@@ -5,10 +5,10 @@ if [[ "$OSTYPE" == darwin* ]]; then
     GREP=ggrep
 fi
 
-urel=${1:-24}
+urel=${1:-26}
 
-if [[ $urel != "22" && $urel != "24" ]]; then
-    echo "Only support Ubuntu 22.04 and 24.04"
+if [[ $urel != "22" && $urel != "24" && $urel != "26" ]]; then
+    echo "Only support Ubuntu 22.04, 24.04 and 26.04"
     exit 1
 fi
 
@@ -56,8 +56,23 @@ arm_tag=${3:-$(gh release list -R actions/runner-images --limit 100|$GREP -oP "u
 arm_upstream_tag=ubuntu${urel}-arm64/${arm_tag}
 arm_rel=ubuntu${urel}/${arm_tag}
 
-last_kvm_branch=$(git branch -r|grep kvm|grep -v arm64|grep -v $rel|grep ubuntu${urel}|sort|tail -n1|awk '{print $1}')
-last_arm64_branch=$(git branch -r|grep kvm-arm64|grep -v $arm_rel|grep ubuntu${urel}|sort|tail -n1|awk '{print $1}')
+# Only consider our own release branches (origin/ubuntuXX/<version>-kvm[-arm64]) so the
+# seed branches below can never be picked up here by accident.
+last_kvm_branch=$(git branch -r|awk '{print $1}'|$GREP -P "^origin/ubuntu${urel}/[\d.]+-kvm$"|grep -v "$rel-kvm"|sort -V|tail -n1)
+last_arm64_branch=$(git branch -r|awk '{print $1}'|$GREP -P "^origin/ubuntu${urel}/[\d.]+-kvm-arm64$"|grep -v "$arm_rel-kvm-arm64"|sort -V|tail -n1)
+
+# The first release of a new Ubuntu version has no previous release branch to cherry
+# pick from, and the commits on the previous version's branches patch that version's
+# files (build.ubuntu-24_04.pkr.hcl, toolset-2404.json, ...), so they do not apply.
+# Fall back to seed branches carrying the same [kvm] commits already ported onto the
+# new version's upstream release (trial/ubuntuXX-kvm and trial/ubuntuXX-kvm-arm64).
+# Those can also be test-built first with `./build-new-image.sh XX trial/ubuntuXX-kvm`.
+if [[ -z $last_kvm_branch ]] && git rev-parse --verify --quiet "origin/trial/ubuntu${urel}-kvm" >/dev/null; then
+    last_kvm_branch=origin/trial/ubuntu${urel}-kvm
+fi
+if [[ -z $last_arm64_branch ]] && git rev-parse --verify --quiet "origin/trial/ubuntu${urel}-kvm-arm64" >/dev/null; then
+    last_arm64_branch=origin/trial/ubuntu${urel}-kvm-arm64
+fi
 
 echo "The latest upstream release tag is $rel"
 echo "The latest upstream arm64 release tag is $arm_upstream_tag"
