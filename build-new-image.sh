@@ -36,18 +36,38 @@ git checkout $branch
 # Take the version from the branch we just checked out (ubuntu24/<version>-kvm[-arm64]).
 # The amd64 and arm64 release lines no longer share a version, so picking the highest
 # ubuntu${rel} tag would hand the amd64 build the arm64 version, or the other way round.
-version=$(echo "$branch"|sed -E 's#.*/ubuntu[0-9]+/##; s#-kvm(-arm64)?$##')
+# IMAGE_VERSION in the environment overrides all of the below.
+if [[ $(arch) == "aarch64" ]]; then
+    line_suffix="-arm64"
+else
+    line_suffix=""
+fi
+version=${IMAGE_VERSION:-$(echo "$branch"|sed -E 's#.*/ubuntu[0-9]+/##; s#-kvm(-arm64)?$##')}
 if [[ ! $version =~ ^[0-9]+\.[0-9]+$ ]]; then
-    # Not a release branch (e.g. a trial branch): fall back to the newest tag of this
-    # architecture's release line. The two lines no longer share a version, and
-    # ubuntu24/20261026.354 sorts above ubuntu24/20261026.166-arm64, so an unfiltered
-    # pick would hand an arm64 build the amd64 version.
-    if [[ $(arch) == "aarch64" ]]; then
+    # Not a release branch (e.g. a trial branch). Every upstream release carries a
+    # "Updating readme file for ubuntuXX[-arm64] version <version>.1" commit, so take
+    # the newest one of this architecture's line in the checked-out history: that is
+    # exactly the upstream release the branch is based on, and it works on boxes that
+    # have no upstream tags (origin carries none for a version we have not released yet).
+    version=$(git log -n 500 --format=%s HEAD|grep -oP "^Updating readme file for ubuntu${rel}${line_suffix} version \K[0-9]+\.[0-9]+(?=\.[0-9]+\b)"|head -n 1)
+fi
+if [[ ! $version =~ ^[0-9]+\.[0-9]+$ ]]; then
+    # Last resort: the newest tag of this architecture's release line. The two lines no
+    # longer share a version, and ubuntu24/20261026.354 sorts above
+    # ubuntu24/20261026.166-arm64, so an unfiltered pick would hand an arm64 build the
+    # amd64 version.
+    if [[ -n $line_suffix ]]; then
         tag_filter=(grep -- -arm64)
     else
         tag_filter=(grep -v -- -arm64)
     fi
     version=$(git tag --sort=-version:refname|grep ubuntu${rel}|"${tag_filter[@]}"|cut -d/ -f2|cut -d- -f1|head -n 1)
+fi
+if [[ ! $version =~ ^[0-9]+\.[0-9]+$ ]]; then
+    # An empty version only blows up at the very end of the build, when the software
+    # report refuses it ("ToolVersionNode 'Image Version:' has empty version").
+    echo "Cannot determine the image version for $branch, set IMAGE_VERSION=<version>"
+    exit 1
 fi
 
 echo "Use version $version"
