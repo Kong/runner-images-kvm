@@ -5,10 +5,10 @@ if [[ -z $DOCKERHUB_LOGIN || -z $DOCKERHUB_PASSWORD ]]; then
     exit 1
 fi
 
-rel=${1:-24}
+rel=${1:-26}
 
-if [[ $rel != "22" && $rel != "24" ]]; then
-    echo "Only support Ubuntu 22.04 and 24.04"
+if [[ $rel != "22" && $rel != "24" && $rel != "26" ]]; then
+    echo "Only support Ubuntu 22.04, 24.04 and 26.04"
     exit 1
 fi
 
